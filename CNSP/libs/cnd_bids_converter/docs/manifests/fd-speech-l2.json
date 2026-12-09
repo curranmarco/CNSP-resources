@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "osf_api_endpoint": "https://api.osf.io/v2/nodes/ba3p4/files/osfstorage/6928eedfd5d3eb026f76fd15/",
+  "file_count": 51,
+  "total_bytes": 3717103602,
+  "downloaded_and_verified": true,
+  "manifest_type": "inventory-summary",
+  "original_manifest_sha256": "108e50446bad1edee13c28bb14d74c3abcfedf10f0b8f1dbcc559f30ef78fe8a"
+}

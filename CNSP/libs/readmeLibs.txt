@@ -27,6 +27,16 @@ cnsp_utils -   Useful collection of scripts and functions. Part of these functio
                mTRF-Toolbox that, however, are not part of the official toolbox yet.
 
 
+cnd_bids_converter - Conversion between CND and BIDS (EEG) through MNE-Python, from the
+               terminal or from buttons added to MNE's data viewer; speech envelope from
+               BIDS audio. Python. Based on cnd-mne-converter by Finn Clancy; extended by
+               Marco Curran. See cnd_bids_converter/README.md
+
+evander_utils - Scalp maps (cndtopoplot and ready-made scenarios), TRF plots with SEM,
+               TRF peak finder and CND format checks (cndCheck). Written by Evander.
+               See evander_utils/README.md
+
+
 Giovanni Di Liberto
 Last update: 21 June 2021
 https://cnsp-workshop.github.io/website/

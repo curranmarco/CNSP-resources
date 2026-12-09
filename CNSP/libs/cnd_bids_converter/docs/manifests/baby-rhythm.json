@@ -1,0 +1,9 @@
+{
+  "schema_version": 2,
+  "osf_api_endpoint": "https://api.osf.io/v2/nodes/mdnwg/files/osfstorage/64fdf4ef767f4a1162de8e10/",
+  "file_count": 633,
+  "total_bytes": 4840457876,
+  "downloaded_and_verified": true,
+  "manifest_type": "inventory-summary",
+  "original_manifest_sha256": "5da53e5a0bb8acbad16ad9b4b0b517aa0321e1d6c8f88aa13b3283668022465f"
+}
