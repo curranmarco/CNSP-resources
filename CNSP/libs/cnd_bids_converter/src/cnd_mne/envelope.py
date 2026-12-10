@@ -16,6 +16,7 @@ CNSP builds its "Word Onset Vectors".
 
 from __future__ import annotations
 
+import math
 import re
 from fractions import Fraction
 from pathlib import Path
@@ -30,12 +31,26 @@ EnvelopeMethod = Literal["hilbert", "mtrf"]
 
 
 def read_audio(path: str | Path) -> tuple[np.ndarray, float]:
-    """Read a ``.wav`` file as mono float samples and its sampling rate."""
+    """Read a ``.wav`` file as mono samples in -1..1 and its sampling rate.
+
+    Integer samples are scaled the way MATLAB ``audioread`` scales them
+    (16-bit: divided by 32768), so envelopes have the same values as those
+    the CNSP lab computes in MATLAB. Float files are kept as they are.
+    """
     rate, data = wavfile.read(Path(path).expanduser())
-    audio = np.asarray(data, dtype=float)
+    audio = _unit_range(np.asarray(data))
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     return audio, float(rate)
+
+
+def _unit_range(data: np.ndarray) -> np.ndarray:
+    """Integer PCM samples to floats in -1..1, as MATLAB ``audioread`` does."""
+    if data.dtype == np.uint8:  # 8-bit WAV is unsigned, centred on 128
+        return (data.astype(float) - 128.0) / 128.0
+    if np.issubdtype(data.dtype, np.integer):  # 16/24/32-bit (24 is left-aligned)
+        return data.astype(float) / float(2 ** (8 * data.dtype.itemsize - 1))
+    return data.astype(float)
 
 
 def hilbert_envelope(
@@ -105,7 +120,13 @@ def textgrid_word_onsets(path: str | Path, tier: str = "words") -> list[float]:
     return onsets
 
 
+def resampled_length(n_samples: int, sfreq_in: float, sfreq_out: float) -> int:
+    """Samples after resampling, as MATLAB ``resample``: ceil(n * p / q)."""
+    ratio = Fraction(sfreq_out / sfreq_in).limit_denominator(10_000)
+    return math.ceil(n_samples * ratio)
+
+
 def _resample(signal: np.ndarray, sfreq_in: float, sfreq_out: float) -> np.ndarray:
     ratio = Fraction(sfreq_out / sfreq_in).limit_denominator(10_000)
     resampled = resample_poly(signal, ratio.numerator, ratio.denominator)
-    return np.asarray(resampled[: round(len(signal) / sfreq_in * sfreq_out)])
+    return np.asarray(resampled[: resampled_length(len(signal), sfreq_in, sfreq_out)])

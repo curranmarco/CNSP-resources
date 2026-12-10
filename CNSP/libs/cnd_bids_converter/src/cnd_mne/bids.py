@@ -19,6 +19,7 @@ dependencies in the ``bids`` extra (``mne-bids`` and ``pybv``).
 
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import json
 import re
@@ -31,7 +32,7 @@ from typing import Any
 import mne
 import numpy as np
 
-from ._channels import _canonical_unit
+from ._channels import _canonical_unit, _unit_scale
 from ._mne_export import from_mne
 from .envelope import EnvelopeMethod, audio_envelope, textgrid_word_onsets
 from .exceptions import CNDUnsupportedError, CNDValidationError
@@ -39,6 +40,11 @@ from .mne import MontagePolicy, to_mne
 from .model import CNDRecording, CNDStimulus, _resolve_condition_name
 
 _FEATURE_LABEL = re.compile(r"[^A-Za-z0-9]")
+# Feature names used in the CNSP datasets (e.g. LalorNatSpeech)
+SPEECH_ENVELOPE = "Speech Envelope Vectors"
+# CNSP's "Word Onset Vectors" mark content words only; a TextGrid does not say
+# which words those are, so ours mark every word and say so in the name.
+WORD_ONSET = "Word Onset Vectors (all words)"
 _SPARSE_FRACTION = 0.1
 
 
@@ -391,7 +397,7 @@ def _read_stimulus_run(neural_file: Path) -> list[dict[str, Any]]:
     for json_path in sorted(neural_file.parent.glob(f"{prefix}_recording-*_stim.json")):
         sidecar = _read_json(json_path)
         tsv = json_path.with_name(json_path.name.replace(".json", ".tsv.gz"))
-        with gzip.open(tsv, "rt", encoding="utf-8") as handle:
+        with gzip.open(tsv, "rt", encoding="utf-8-sig") as handle:
             values = np.loadtxt(handle, delimiter="\t", ndmin=2)
         if len(sidecar.get("Columns", [])) == 1:
             values = values[:, 0]
@@ -511,7 +517,7 @@ def _ensure_bidsignore(root: Path) -> None:
 
 
 def _read_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
 
 
 def _update_json(path: Path, entries: dict[str, Any]) -> None:
@@ -804,7 +810,8 @@ def _read_tsv(path: Path) -> list[dict[str, str]]:
 
     if not path.exists():
         return []
-    with path.open(encoding="utf-8", newline="") as handle:
+    # utf-8-sig: some datasets (e.g. from OpenNeuro) start files with a BOM
+    with path.open(encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle, delimiter="\t"))
 
 
@@ -871,6 +878,8 @@ def bids_to_cnd(
     audio: str | None = None,
     envelope_method: EnvelopeMethod = "hilbert",
     stim_sfreq: float = 128.0,
+    montage: str | None = None,
+    stored_unit: str | None = None,
 ) -> CNDRecording:
     """Read one subject of a BIDS EEG dataset into CND.
 
@@ -899,6 +908,8 @@ def bids_to_cnd(
         audio=audio,
         envelope_method=envelope_method,
         stim_sfreq=stim_sfreq,
+        montage=montage,
+        stored_unit=stored_unit,
     )
 
 
@@ -915,6 +926,8 @@ def read_any_bids(
     audio: str | None = None,
     envelope_method: EnvelopeMethod = "hilbert",
     stim_sfreq: float = 128.0,
+    montage: str | None = None,
+    stored_unit: str | None = None,
 ) -> CNDRecording:
     """Convert a general BIDS EEG subject (e.g. from OpenNeuro) to CND.
 
@@ -933,10 +946,21 @@ def read_any_bids(
     a file in ``stimuli/`` and the onset it was played at), or from
     ``audio``, a path pattern relative to ``bids_root`` such as
     ``"stimuli/audio{run:02d}.wav"`` for audio that starts with the run.
-    Each run then gets a "Speech Envelope" feature, and "Word Onset" (all
-    words) when a ``.TextGrid`` with a ``words`` tier sits next to the audio.
-    With audio, all features use ``stim_sfreq`` (CNSP uses 128 Hz); without,
-    the EEG sampling rate as before.
+    Each run then gets a "Speech Envelope Vectors" feature, and "Word Onset
+    Vectors (all words)" when a ``.TextGrid`` with a ``words`` tier sits next
+    to the audio. With audio, all features use ``stim_sfreq`` (CNSP uses
+    128 Hz) and each stimulus trial ends where its audio ends, as in the CNSP
+    datasets; without, the EEG sampling rate and the run length as before.
+    ``stimIdxs`` (run numbers), ``condIdxs`` (all 1) and ``condNames`` (the
+    task) are written, as the CNSP TRF scripts expect.
+
+    ``montage``: an MNE standard montage name (e.g. ``"biosemi128"``) for
+    electrode positions when the dataset has none (no ``electrodes.tsv``).
+    Every channel name must be in the montage.
+
+    ``stored_unit``: the unit the values in the EEG files are really in, for
+    datasets whose files declare the wrong unit (e.g. ``"uV"`` for ds004408,
+    whose values are microvolts labelled as volts).
     """
     mne_bids = _import_mne_bids()
     runs = _subject_runs(bids_root, subject, task, session)
@@ -952,6 +976,12 @@ def read_any_bids(
             )
         raw.set_annotations(None)
         raw.info["bads"] = []
+        if stored_unit is not None:
+            raw.apply_function(
+                lambda x: x * _unit_scale(stored_unit), picks="all", channel_wise=False
+            )
+        if montage is not None:
+            _set_template_montage(raw, montage)
         types = raw.get_channel_types()
         if treat_misc_as_eeg and "eeg" not in types:
             raw.set_channel_types(
@@ -1005,7 +1035,30 @@ def read_any_bids(
         if stimulus is not None:
             names += stimulus.names
             tracks += stimulus.features
+        # Like the CNSP datasets: each stimulus trial ends where its audio ends
+        # (the EEG keeps its full length), unless an event comes later.
+        ends = _audio_end_samples(bids_root, runs, event_tables, audio, stim_sfreq)
+        lengths = [
+            min(len(trial), max(end, _last_event_sample(table, stim_sfreq) + 1))
+            for trial, end, table in zip(tracks[0], ends, event_tables, strict=True)
+        ]
+        tracks = tuple(
+            tuple(
+                np.asarray(trial)[:length]
+                for trial, length in zip(feature, lengths, strict=True)
+            )
+            for feature in tracks
+        )
         stimulus = CNDStimulus(names=names, features=tracks, sfreq=feature_sfreq)
+    if stimulus is not None:
+        # The fields the CNSP scripts select trials with: one condition (the
+        # task) unless the dataset says otherwise; stimulus index = run number.
+        stimulus = dataclasses.replace(
+            stimulus,
+            stimulus_indices=tuple(positions),
+            condition_indices=(1,) * len(positions),
+            condition_names=(task,),
+        )
     sidecar = _read_json(_sibling(runs[0], "eeg", ".json"))
     manufacturer = sidecar.get("Manufacturer")
     return from_mne(
@@ -1019,6 +1072,30 @@ def read_any_bids(
         original_trial_positions=positions,
         on_unsupported_metadata="ignore",
     )
+
+
+def _set_template_montage(raw: mne.io.BaseRaw, name: str) -> None:
+    """Give channels the positions of a standard montage if they have none."""
+    current = raw.get_montage()
+    if current is not None and current.get_positions().get("ch_pos"):
+        warnings.warn(
+            f"The dataset has electrode positions; montage {name!r} was not used.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        return
+    try:
+        template = mne.channels.make_standard_montage(name)
+    except ValueError as error:
+        raise CNDValidationError(f"Unknown MNE montage {name!r}") from error
+    eeg = [n for n, t in zip(raw.ch_names, raw.get_channel_types(), strict=True) if t == "eeg"]
+    missing = sorted(set(eeg) - set(template.ch_names))
+    if missing:
+        raise CNDValidationError(
+            f"Montage {name!r} has no position for channels {missing[:5]}"
+            + (" ..." if len(missing) > 5 else "")
+        )
+    raw.set_montage(template, on_missing="ignore")
 
 
 def _event_matches(row: dict[str, str], column: str, value: str) -> bool:
@@ -1048,7 +1125,8 @@ def _warn_implausible_amplitude(raws: Sequence[mne.io.BaseRaw]) -> None:
             warnings.warn(
                 "EEG values above 1 V: the dataset's units are probably wrong "
                 "(check units in channels.tsv and the EEG file header). "
-                "Values were converted as stored.",
+                "Values were converted as stored; if you know their real unit, "
+                "convert again with stored_unit / --stored-unit (e.g. uV).",
                 RuntimeWarning,
                 stacklevel=3,
             )
@@ -1082,7 +1160,9 @@ def _audio_features(
     method: EnvelopeMethod,
     sfreq: float,
 ) -> list[tuple[str, tuple[np.ndarray, ...]]]:
-    """Speech Envelope (and Word Onset) tracks per run, or [] if no audio."""
+    """Speech Envelope Vectors (and Word Onset Vectors) per run, or [] if no
+    audio. Tracks span the whole run; :func:`read_any_bids` then crops them
+    where the audio ends, as in the CNSP datasets."""
     root = Path(bids_root).expanduser()
     played: list[list[tuple[Path, float]]] = []
     for bids_path, table in zip(runs, tables, strict=True):
@@ -1126,7 +1206,7 @@ def _audio_features(
 
     features = [
         (
-            "Speech Envelope",
+            SPEECH_ENVELOPE,
             tuple(track(d, c, False) for d, c in zip(durations, played, strict=True)),
         )
     ]
@@ -1136,13 +1216,53 @@ def _audio_features(
     if has_grids:
         features.append(
             (
-                "Word Onset",
+                WORD_ONSET,
                 tuple(
                     track(d, c, True) for d, c in zip(durations, played, strict=True)
                 ),
             )
         )
     return features
+
+
+def _audio_end_samples(
+    root: str | Path,
+    runs: Sequence[Any],
+    tables: list[list[dict[str, str]]],
+    pattern: str | None,
+    sfreq: float,
+) -> list[int]:
+    """Sample (at ``sfreq``) where the last audio of each run ends."""
+    from .envelope import read_audio, resampled_length
+
+    ends = []
+    for position, (bids_path, table) in enumerate(zip(runs, tables, strict=True)):
+        clips = [
+            (Path(root).expanduser() / "stimuli" / row["stim_file"], float(row["onset"]))
+            for row in table
+            if row.get("stim_file", "n/a") not in ("", "n/a")
+            and row["stim_file"].lower().endswith(".wav")
+        ]
+        if not clips and pattern is not None:
+            run = int(bids_path.run) if bids_path.run else position + 1
+            name = pattern.format(run=run, subject=bids_path.subject, task=bids_path.task)
+            clips = [(Path(root).expanduser() / name, 0.0)]
+        end = 0
+        for path, onset in clips:
+            audio, rate = read_audio(path)
+            end = max(end, round(onset * sfreq) + resampled_length(len(audio), rate, sfreq))
+        ends.append(end)
+    return ends
+
+
+def _last_event_sample(table: list[dict[str, str]], sfreq: float) -> int:
+    onsets = []
+    for row in table:
+        try:
+            onsets.append(round(float(row["onset"]) * sfreq))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(onsets, default=-1)
 
 
 def _impulse_stimulus(

@@ -145,6 +145,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="sampling rate of the stimulus features when audio is used",
     )
     from_bids.add_argument(
+        "--montage",
+        help="MNE standard montage for electrode positions when the dataset has "
+        "none, e.g. biosemi128",
+    )
+    from_bids.add_argument(
+        "--stored-unit",
+        help="real unit of the values in the EEG files, when the dataset declares "
+        "the wrong one (e.g. uV for ds004408)",
+    )
+    from_bids.add_argument(
         "--treat-misc-as-eeg",
         action="store_true",
         help="count channels typed n/a (misc) as EEG",
@@ -275,6 +285,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 audio=args.audio,
                 envelope_method=args.envelope_method,
                 stim_sfreq=args.stim_sfreq,
+                montage=args.montage,
+                stored_unit=args.stored_unit,
             )
         except (FileNotFoundError, CNDValidationError) as error:
             print(f"error: {error}", file=sys.stderr)

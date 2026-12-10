@@ -14,8 +14,12 @@ from cnd_mne.envelope import (
     audio_envelope,
     hilbert_envelope,
     mtrf_envelope,
+    read_audio,
     textgrid_word_onsets,
 )
+
+ENVELOPE = "Speech Envelope Vectors"
+WORDS = "Word Onset Vectors (all words)"
 
 TEXTGRID = """File type = "ooTextFile"
 Object class = "TextGrid"
@@ -90,6 +94,21 @@ def test_audio_envelope_reads_wav(tmp_path: Path) -> None:
         audio_envelope(tmp_path / "a.wav", 100, "nope")  # type: ignore[arg-type]
 
 
+def test_read_audio_scales_like_matlab_audioread(tmp_path: Path) -> None:
+    # MATLAB audioread returns -1..1, so CNSP envelopes are on that scale
+    samples = {
+        np.int16: ([-32768, 0, 16384], [-1.0, 0.0, 0.5]),
+        np.int32: ([-(2**31), 2**30], [-1.0, 0.5]),
+        np.uint8: ([0, 128, 192], [-1.0, 0.0, 0.5]),
+        np.float32: ([-0.25, 0.75], [-0.25, 0.75]),
+    }
+    for dtype, (stored, expected) in samples.items():
+        wavfile.write(tmp_path / "a.wav", 8000, np.array(stored, dtype=dtype))
+        audio, rate = read_audio(tmp_path / "a.wav")
+        assert rate == 8000
+        np.testing.assert_allclose(audio, expected)
+
+
 def test_textgrid_word_onsets(tmp_path: Path) -> None:
     (tmp_path / "a.TextGrid").write_text(TEXTGRID)
     assert textgrid_word_onsets(tmp_path / "a.TextGrid") == [0.5, 1.25]
@@ -137,13 +156,49 @@ def test_from_bids_with_audio_pattern(tmp_path: Path) -> None:
         tmp_path, subject="01", task="listen", audio="stimuli/audio{run:02d}.wav"
     ).stimulus
     assert stimulus is not None
-    assert stimulus.names == ("Speech Envelope", "Word Onset")
+    assert stimulus.names == (ENVELOPE, WORDS)
     assert stimulus.sfreq == 128.0
     envelope = stimulus.features[0][1]
-    assert len(envelope) == 1280  # 10 s of EEG at 128 Hz
-    assert envelope[: 3 * 128 - 10].min() > 0  # audio from 0 s ...
-    assert not envelope[3 * 128 + 5 :].any()  # ... to 3 s, then silence
+    # like CNSP datasets, the stimulus ends with the audio (3 s), not the EEG
+    assert len(envelope) == len(stimulus.features[1][1]) == 3 * 128
+    assert envelope[:-10].min() > 0
     assert np.flatnonzero(stimulus.features[1][0]).tolist() == [64, 160]
+    # the fields the CNSP scripts select trials with
+    assert stimulus.stimulus_indices == (1, 2)
+    assert stimulus.condition_indices == (1, 1)
+    assert stimulus.condition_names == ("listen",)
+
+
+def test_from_bids_montage_and_stored_unit(tmp_path: Path) -> None:
+    from cnd_mne.bids import read_any_bids
+
+    _bids_with_audio(tmp_path, events=False)
+    plain = read_any_bids(tmp_path, subject="01", task="listen")
+    fixed = read_any_bids(
+        tmp_path,
+        subject="01",
+        task="listen",
+        montage="standard_1020",
+        stored_unit="uV",
+    )
+    assert plain.neural is not None and fixed.neural is not None
+    # values stored as "V" that are really uV become 1e6 times smaller
+    np.testing.assert_allclose(
+        fixed.neural.trials[0], plain.neural.trials[0] * 1e-6, rtol=1e-6
+    )
+    assert "X" not in plain.neural.channel_locations[0]  # type: ignore[index]
+    location = fixed.neural.channel_locations[0]  # type: ignore[index]
+    assert location["labels"] == "Fz" and location["Z"] > 0
+    with pytest.raises(Exception, match="no position"):
+        read_any_bids(tmp_path, subject="01", task="listen", montage="biosemi128")
+
+
+def test_tsv_with_byte_order_mark(tmp_path: Path) -> None:
+    from cnd_mne.bids import _read_tsv
+
+    path = tmp_path / "x.tsv"
+    path.write_bytes("\ufeffname\ttype\nFz\tEEG\n".encode())
+    assert _read_tsv(path) == [{"name": "Fz", "type": "EEG"}]
 
 
 def test_from_bids_with_stim_file_column(tmp_path: Path) -> None:
@@ -162,7 +217,7 @@ def test_from_bids_with_stim_file_column(tmp_path: Path) -> None:
             writer.writerows(rows)
     stimulus = read_any_bids(tmp_path, subject="01", task="listen").stimulus
     assert stimulus is not None
-    assert stimulus.names == ("Speech Envelope", "Word Onset", "sound")
+    assert stimulus.names == (ENVELOPE, WORDS, "sound")
     envelope = stimulus.features[0][0]
     assert not envelope[: 2 * 128 - 2].any()  # played at 2 s
     assert envelope[2 * 128 + 10 : 5 * 128 - 10].min() > 0
@@ -192,7 +247,7 @@ def test_cli_audio_and_missing_file(
         )
         == 0
     )
-    assert read_cnd(tmp_path / "cnd", subject=1).stimulus.names[0] == "Speech Envelope"  # type: ignore[union-attr]
+    assert read_cnd(tmp_path / "cnd", subject=1).stimulus.names[0] == ENVELOPE  # type: ignore[union-attr]
     assert (
         main(
             [

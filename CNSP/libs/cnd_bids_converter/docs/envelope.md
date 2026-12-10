@@ -13,13 +13,24 @@ when a BIDS dataset includes its audio.
 
 ## What is added to `dataStim.mat`
 
-- **Speech Envelope**, one track per trial, at `--stim-sfreq` (default 128 Hz,
-  as in CNSP), placed at the audio's onset and zero after it ends.
-- **Word Onset** (all words), 1 at each word start, when a `.TextGrid` with a
-  `words` tier sits next to the audio.
-- Event-type features from `events.tsv`, now at the same 128 Hz.
+Made to match the lab's own CND (LalorNatSpeech) as closely as possible:
+
+- **Speech Envelope Vectors**, one track per trial, at `--stim-sfreq` (default
+  128 Hz, as in CNSP). The audio is read on MATLAB's `audioread` scale (-1 to 1;
+  16-bit samples divided by 32,768), so the values equal the lab's, not just
+  the shape. Each trial ends where its audio ends, with MATLAB `resample`'s
+  length (ceil), as in the lab's file.
+- **Word Onset Vectors (all words)**, 1 at each word start, when a `.TextGrid`
+  with a `words` tier sits next to the audio. The name says "all words" because
+  the lab's "Word Onset Vectors" mark content words only (see below).
+- Event-type features from `events.tsv`, at the same 128 Hz.
+- `stimIdxs` (run numbers), `condIdxs` (all 1) and `condNames` (the task name),
+  which the CNSP TRF scripts use to pick trials.
 
 The EEG keeps its own rate; CND stores stimulus features at their own rate.
+
+Checked on ds004408 runs 1-2 against LalorNatSpeech: same length (22,729 and
+23,130 samples), same scale (ratio 1.0000), r = 0.9997.
 
 ## Envelope methods (`--envelope-method`)
 
@@ -30,7 +41,9 @@ The EEG keeps its own rate; CND stores stimulus features at their own rate.
 
 The CNSP envelope was therefore made with the Hilbert method. CNSP's "Word
 Onset Vectors" contain content words only (from separate text files); all of
-them are in our Word Onset at the same sample (283/283 and 260/260).
+them are in ours at the same sample (283/283 and 260/260). The words the lab
+left out are function words (a, the, of, he, was, ...), contraction pieces
+(s, t, ll, ve) and one name (salao).
 
 ## Check
 

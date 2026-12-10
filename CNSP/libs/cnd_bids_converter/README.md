@@ -80,13 +80,22 @@ uv run cnd-mne from-bids /path/to/ds004574 --subject 001 --task Oddball \
 
 ```bash
 uv run cnd-mne from-bids /path/to/ds004408 --subject 001 --task listening \
-  --audio "stimuli/audio{run:02d}.wav" --output ../../datasets/ds004408/dataCND
+  --audio "stimuli/audio{run:02d}.wav" --montage biosemi128 --stored-unit uV \
+  --output ../../datasets/ds004408/dataCND
 ```
 
 `--audio` is only needed when `events.tsv` does not say which audio file was played
-(the BIDS way is a `stim_file` column). It adds **Speech Envelope** and, when there are
-`.TextGrid` files, **Word Onset** to `dataStim.mat` at 128 Hz.
+(the BIDS way is a `stim_file` column). It adds **Speech Envelope Vectors** and, when
+there are `.TextGrid` files, **Word Onset Vectors (all words)** to `dataStim.mat` at
+128 Hz, on the same scale and with the same trial lengths as the lab's CND
+(see [docs/envelope.md](docs/envelope.md)).
 `--envelope-method hilbert` (default) is the method of the CNSP datasets.
+
+Two options fix common problems in other people's datasets:
+- `--montage biosemi128`: electrode positions from an MNE standard cap when the dataset
+  has no `electrodes.tsv` (every channel name must be on that cap).
+- `--stored-unit uV`: the real unit of the values when the dataset declares the wrong
+  one. The converter warns when EEG values are above 1 V, which means exactly this.
 
 Other commands:
 
@@ -148,9 +157,8 @@ in `CNSP2025_EEGpreprocessing.m` and `CNSP2025_forwardTRF_example1.m`.
 For CND made from a BIDS dataset that this tool did not write:
 - **Use `reRefType = 'Avg'`**: mastoid channels are only kept if the BIDS dataset
   types them as EOG/ECG/EMG.
-- **Electrode positions** are only there if the BIDS dataset has `electrodes.tsv`.
-  For scalp maps without them, copy positions from a file of the same cap
-  (see `ensureChanlocPositions.m` in `standardAnalysisScripts/convertedAnalysis_utils/`).
+- **Electrode positions** are only there if the BIDS dataset has `electrodes.tsv`,
+  or if you give `--montage` (e.g. `biosemi128`).
 
 ---
 
@@ -164,11 +172,10 @@ For CND made from a BIDS dataset that this tool did not write:
 - **Empty trials** cannot be stored as BIDS runs.
 - **Event features** from someone else's BIDS are impulse tracks named after the raw
   event codes; a continuous feature such as the envelope needs the audio.
-- To be fixed:
-  - `from-bids` on a generic BIDS dataset does not write `condIdxs`, which the CNSP
-    TRF script needs (all trials are one condition).
-  - The speech envelope is computed from the 16-bit audio values, so it is 32,768
-    times larger than the CNSP envelope (same shape, r = 0.9997).
+- **Word onsets** from a TextGrid mark every word; the lab's CND marks content words
+  only, so the feature is named "Word Onset Vectors (all words)".
+- **Mastoids:** a BIDS dataset without EOG/ECG/EMG-typed mastoid channels gives a CND
+  without `extChan`, so use `reRefType = 'Avg'`.
 
 Datasets tested so far: [docs/datasets-tested.md](docs/datasets-tested.md).
 

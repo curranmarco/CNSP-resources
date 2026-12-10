@@ -25,9 +25,12 @@ the values MNE-BIDS reads from the original files.
 - `from-bids` warns when EEG values are above 1 V (impossible for EEG).
 
 ## Problems in the datasets themselves (reported, not fixed)
-- ds004408: values are stored 10^7 times too large (the BrainVision header and
-  `channels.tsv` say volts/0.1 µV, but the numbers look like microvolts
-  multiplied again). The converter keeps the values as stored and warns.
+- ds004408: the values MNE reads as volts are really microvolts (the files
+  declare the wrong unit). `--stored-unit uV` fixes it; checked against the
+  lab's CND: ds004408 sub-004 is the same person as LalorNatSpeech subject 10,
+  and after conversion its EEG matches the lab's file (r > 0.99 per channel,
+  same values in µV; the lab's copy is at 128 Hz, ds004408 at 512 Hz).
+  ds004408 has no `electrodes.tsv`: `--montage biosemi128` adds positions.
 - ds001787: `channels.tsv` names channels Fp1, AF7, … but the BDF file names
   them A1, A2, …; MNE-BIDS keeps the file's names. Its channel types are in a
   top-level `task-meditation_channels.tsv`: without that file, GSR,
