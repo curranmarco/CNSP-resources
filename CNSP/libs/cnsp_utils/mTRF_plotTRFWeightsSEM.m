@@ -1,5 +1,5 @@
-function plotTRFweightsSEM(models, chanlocs, semFlag, channels, plotNormFlag, fontSize, thicknessScale, densityType)
-%PLOTTRFWEIGHTSSEM Plot TRF weights with multiple visualization options
+function mTRF_plotTRFWeightsSEM(models, chanlocs, semFlag, channels, plotNormFlag, fontSize, thicknessScale, densityType)
+%MTRF_PLOTTRFWEIGHTSSEM Plot TRF weights with multiple visualization options
 %
 % Inputs:
 %   models      - Struct array of TRF models, one per subject
@@ -10,6 +10,8 @@ function plotTRFweightsSEM(models, chanlocs, semFlag, channels, plotNormFlag, fo
 %   fontSize    - Font size (default: 20)
 %   thicknessScale - Max line thickness (default: 3)
 %   densityType - 'confidence' or 'spread' (default: 'spread')
+%
+% Author: Evander (CNSP). Previously named plotTRFweightsSEM.
 
     % Set defaults
     if nargin < 8 || isempty(densityType)
@@ -188,4 +190,4 @@ function plotTRFweightsSEM(models, chanlocs, semFlag, channels, plotNormFlag, fo
     end
     
     hold off;
-end
+end

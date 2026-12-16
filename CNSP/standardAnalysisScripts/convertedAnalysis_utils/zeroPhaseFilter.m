@@ -1,7 +1,7 @@
-function x = cnspFilter(x, fs, fc, type)
-%CNSPFILTER  Zero-phase filter used by the CNSP preprocessing script.
-%   x = cnspFilter(x, fs, fc, 'low')   low-pass at fc Hz
-%   x = cnspFilter(x, fs, fc, 'high')  high-pass at fc Hz
+function x = zeroPhaseFilter(x, fs, fc, type)
+%ZEROPHASEFILTER  Zero-phase filter used by the CNSP preprocessing script.
+%   x = zeroPhaseFilter(x, fs, fc, 'low')   low-pass at fc Hz
+%   x = zeroPhaseFilter(x, fs, fc, 'high')  high-pass at fc Hz
 %
 %   Uses CNSP's own getLPFilt/getHPFilt + filtfilthd (4th-order Butterworth,
 %   as in CNSP2025_EEGpreprocessing.m). Those need MATLAB's DSP System

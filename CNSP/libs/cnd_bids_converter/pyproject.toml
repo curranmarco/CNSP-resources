@@ -59,6 +59,9 @@ bids = [
     "mne-bids>=0.16",
     "pybv>=0.7.5",
 ]
+download = [
+    "openneuro-py>=2024.2",
+]
 gui = [
     "mne-qt-browser>=0.6",
     "pyside6>=6.7",

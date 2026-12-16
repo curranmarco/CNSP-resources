@@ -1,5 +1,5 @@
-function idx = findFeature(stim, pattern)
-%FINDFEATURE  Index of the first stimulus feature whose name contains pattern.
+function idx = cndFindFeature(stim, pattern)
+%CNDFINDFEATURE  Index of the first stimulus feature whose name contains pattern.
     names = stim.names;
     if ischar(names), names = cellstr(names); end
     idx = find(~cellfun(@isempty, regexpi(names, pattern, 'once')), 1);

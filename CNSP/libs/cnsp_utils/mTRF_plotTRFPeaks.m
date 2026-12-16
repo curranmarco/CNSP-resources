@@ -1,5 +1,5 @@
-function [peaks, fig] = cnsp_plotTRFPeaks(modelAll, chanlocs, varargin)
-% CNSP_PLOTTRFPEAKS - Detect TRF peaks and create interactive topography viewer
+function [peaks, fig] = mTRF_plotTRFPeaks(modelAll, chanlocs, varargin)
+% MTRF_PLOTTRFPEAKS - Detect TRF peaks and create interactive topography viewer
 %
 % This function detects peaks and troughs in Temporal Response Function (TRF)
 % data and creates an interactive visualization where clicking anywhere on the
@@ -20,6 +20,8 @@ function [peaks, fig] = cnsp_plotTRFPeaks(modelAll, chanlocs, varargin)
 % OUTPUTS:
 %   peaks : Structure with peak/trough information
 %   fig   : Figure handle (empty if displayTopoplot=false)
+%
+% Author: Evander (CNSP). Previously named cnsp_plotTRFPeaks.
 
 %% Parse input arguments
 p = inputParser;

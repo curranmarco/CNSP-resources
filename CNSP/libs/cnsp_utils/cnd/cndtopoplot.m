@@ -95,7 +95,7 @@ function cndtopoplot(data, chanlocs, varargin)
     %   - Renamed cndplottopo -> cndtopoplot
     %   - New options 'clim' and 'frameLabels'
     %   - Unknown options give a warning instead of an error, so older calls
-    %     (e.g., 'tempMode' from cnsp_plotTRFPeaks) no longer crash
+    %     (e.g., 'tempMode' from mTRF_plotTRFPeaks) no longer crash
     
     p = inputParser;
     p.KeepUnmatched = true;

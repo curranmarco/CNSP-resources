@@ -1,0 +1,4 @@
+# Downloaded BIDS datasets (bids2cnd.py puts them in <dataset>/bids/) and
+# preprocessed files are made on each computer, not stored in the repository.
+*/bids/
+*/dataCND/*Hz/

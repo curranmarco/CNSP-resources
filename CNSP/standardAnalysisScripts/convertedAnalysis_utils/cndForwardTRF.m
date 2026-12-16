@@ -1,14 +1,14 @@
-function res = cnspForwardTRF(eeg, stim, opt)
-%CNSPFORWARDTRF  One subject through the CNSP forward-TRF steps.
+function res = cndForwardTRF(eeg, stim, opt)
+%CNDFORWARDTRF  One subject through the CNSP forward-TRF steps.
 %   Same steps and settings as CNSP2025_forwardTRF_example1.m (stimulus
 %   downsampling, re-referencing, feature/condition selection, length
 %   matching, mTRFcrossval over lambdas, mTRFtrain with the best lambda).
 %   opt fields: stimIdx, condIdx, trials, tmin, tmax, lambdas, reRefType, downFs.
 %   Two additions, both printed when used:
 %     - opt.trials keeps only those trials (so two datasets can be compared
-%       on the same runs);
-%     - if the stimulus has no condIdxs field (CND made from a generic BIDS
-%       dataset), all trials are treated as condition 1.
+%       on the same runs; [] = all);
+%     - if the stimulus has no condIdxs field (a CND made by hand without
+%       it), all trials are treated as condition 1.
 
     if downFs_needed(stim, opt.downFs)
         stim = cndDownsample(stim,opt.downFs);

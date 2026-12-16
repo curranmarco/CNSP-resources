@@ -1,16 +1,21 @@
-# evander_utils
+# Evander's functions in cnsp_utils
 
 Plotting and checking functions for CND data and CNSP TRF results, written by
 Evander for the CNSP initiative. They work with the standard CNSP analysis
-scripts in `../../standardAnalysisScripts/`.
+scripts in `../../standardAnalysisScripts/`, which already add both folders to the
+MATLAB path (`cnsp_utils` and `cnsp_utils/cnd`).
 
-| Function | What it does |
-|---|---|
-| `cndtopoplot` | Interactive scalp map (wraps EEGLAB's `topoplot`): hover to see channel names, slider/scroll for several maps |
-| `cndtopoplotScenarios` | Ready-made scalp maps of your data and TRF results, one command each |
-| `plotTRFweightsSEM` | TRF waveforms averaged over subjects, with SEM shading |
-| `cnsp_plotTRFPeaks` | Finds the TRF peaks and troughs; click on the TRF to see the scalp map at that time |
-| `cndCheck` | Checks that `dataStim.mat` / `dataSubX.mat` follow the CND format |
+| Function | Folder | What it does |
+|---|---|---|
+| `cndtopoplot` | `cnd/` | Interactive scalp map (wraps EEGLAB's `topoplot`): hover to see channel names, slider/scroll for several maps |
+| `cndtopoplotScenarios` | `cnd/` | Ready-made scalp maps of your data and TRF results, one command each |
+| `cndCheck` | `cnd/` | Checks that `dataStim.mat` / `dataSubX.mat` follow the CND format |
+| `mTRF_plotTRFWeightsSEM` | `cnsp_utils/` | TRF waveforms averaged over subjects, with SEM shading |
+| `mTRF_plotTRFPeaks` | `cnsp_utils/` | Finds the TRF peaks and troughs; click on the TRF to see the scalp map at that time |
+
+Names follow the rest of `cnsp_utils`: functions that work on CND structures start
+with `cnd`, plots of mTRF models start with `mTRF_plot`. Old names:
+`plotTRFweightsSEM` → `mTRF_plotTRFWeightsSEM`, `cnsp_plotTRFPeaks` → `mTRF_plotTRFPeaks`.
 
 ## Quick start: no code needed
 
@@ -74,10 +79,10 @@ cndtopoplotScenarios('trfLatencies', 'latencies', [50 100 200])
 cndtopoplotScenarios('channelStd', 'dataFolder', '../datasets/LalorNatSpeech/dataCND/')
 ```
 
-### plotTRFweightsSEM
+### mTRF_plotTRFWeightsSEM
 
 ```matlab
-plotTRFweightsSEM(modelAll, chanlocs, semFlag, channels, plotNormFlag, fontSize)
+mTRF_plotTRFWeightsSEM(modelAll, chanlocs, semFlag, channels, plotNormFlag, fontSize)
 ```
 
 `semFlag`: 0 = mean only, 1 = mean ± SEM shading, 2 = density line. `channels`: cell
@@ -85,13 +90,13 @@ array of labels (empty = all). `plotNormFlag`: normalise each subject's TRF firs
 (default 1, as in `mTRFmodelAvg`).
 
 ```matlab
-plotTRFweightsSEM(modelAll, chanlocs, 1, {'A1','C21'}, 1, 14);
+mTRF_plotTRFWeightsSEM(modelAll, chanlocs, 1, {'A1','C21'}, 1, 14);
 ```
 
-### cnsp_plotTRFPeaks
+### mTRF_plotTRFPeaks
 
 ```matlab
-peaks = cnsp_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2);
+peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2);
 ```
 
 Returns the latencies and amplitudes of the peaks and troughs, and opens a figure
@@ -113,7 +118,7 @@ agree (number of trials, lengths). `verbose = 1` prints every check.
 
 - `cndCheck` needs MATLAB (it uses `table`). It checks NaN/Inf only in the first few
   trials (`options.maxSamples`, default 5).
-- `cndCheck` and the converter's validator (`../cnd_bids_converter`) disagree on one
+- `cndCheck` and the converter's validator (`../../cnd_bids_converter`) disagree on one
   rule: whether stimulus and EEG may have different sampling rates. The CND
   specification should settle this.
 - Needs EEGLAB's `topoplot` on the path: the CNSP scripts add it.

@@ -8,10 +8,12 @@ and **BIDS** (the community standard, e.g. OpenNeuro), through MNE-Python.
 - **Speech envelope**: if the BIDS dataset has the audio, compute the envelope the
   CNSP way and add it to `dataStim.mat`.
 
-Two ways to use it:
-1. **The MNE viewer**: open a dataset, look at it, click *Save as CND* or *Save as BIDS*.
-   No commands to learn.
-2. **The terminal**: one command per conversion, for many subjects or scripts.
+Three ways to use it:
+1. **Two ready-made scripts** (simplest): `bids2cnd.py` downloads a dataset from
+   OpenNeuro and converts it; `cnd2bids.py` does the reverse. Set a few values at
+   the top, run one command.
+2. **The MNE viewer**: open a dataset, look at it, click *Save as CND* or *Save as BIDS*.
+3. **One command at a time** in the terminal, for full control.
 
 EEG only (MEG and fNIRS are not supported yet).
 
@@ -27,7 +29,7 @@ else.
 # others:  see https://docs.astral.sh/uv/getting-started/installation/
 
 cd CNSP/libs/cnd_bids_converter
-uv sync --locked --extra bids --extra gui
+uv sync --locked --extra bids --extra download --extra gui
 uv run cnd-mne --help          # should list: gui, browse, inspect, verify-dataset, to-bids, from-bids, compare-bids
 ```
 
@@ -35,7 +37,65 @@ Run every command below from this folder (`CNSP/libs/cnd_bids_converter`).
 
 ---
 
-## Option 1: the MNE viewer (simplest)
+## Quick start: the example dataset
+
+The repository includes one converted subject, ready for MATLAB:
+`CNSP/datasets/ds004408/` (OpenNeuro ds004408, natural speech, sub-004, runs 1–2).
+To analyse it, open `CNSP/standardAnalysisScripts/CNSP2025_convertedDataAnalysis.m`
+and run it. It does the CNSP preprocessing and forward TRF and saves the standard
+figure.
+
+## Option 1: the scripts (download, convert, analyse)
+
+**Add a BIDS dataset (or more subjects) in three steps:**
+
+1. Open `bids2cnd.py` and set the values at the top:
+
+   ```python
+   datasetName = "ds004408"   # folder in CNSP/datasets/ for the CND files
+   openneuroID = "ds004408"   # OpenNeuro dataset to download, or None if you have it already
+   bidsFolder  = None         # where the BIDS dataset is (or goes); None = CNSP/datasets/<datasetName>/bids/
+   subjects    = ["004"]      # BIDS subject labels, or "all"
+   task        = "listening"  # BIDS task label (as in _task-<label>_ in the file names)
+   runs        = [1, 2]       # runs to download, or "all"
+   ```
+
+2. Run it:
+
+   ```bash
+   uv run --extra bids --extra download python bids2cnd.py
+   ```
+
+   It downloads only the subjects and runs you asked for (files already there are
+   skipped), converts each subject and writes `CNSP/datasets/<datasetName>/dataCND/`.
+   It prints what each subject contains (trials, channels, unit, electrode positions,
+   stimulus features) and any warning about the dataset.
+
+3. In MATLAB, set `datasetName` in `CNSP2025_convertedDataAnalysis.m` to the same name
+   and run it.
+
+Three more settings in `bids2cnd.py` make up for datasets that are stored incorrectly
+or incompletely (see [Problems in datasets](#problems-in-datasets-not-in-the-converter)):
+`audio`, `montage` and `storedUnit`. Set them to `None` when the dataset does not need
+them; the converter warns when it does.
+
+If the subjects heard different stimuli, or the same stimuli in a different order, the
+script writes one `dataStim<N>.mat` per subject instead of a shared `dataStim.mat`
+(both are valid CND, and the CNSP scripts read both).
+
+**CND → BIDS** (e.g. to share a lab dataset): set `datasetName`, `subjects` and `task`
+at the top of `cnd2bids.py`, then
+
+```bash
+uv run --extra bids python cnd2bids.py
+```
+
+It writes `CNSP/datasets/<datasetName>/bids/`, reads every subject back and checks the
+round trip (`round trip passed`).
+
+---
+
+## Option 2: the MNE viewer
 
 ```bash
 uv run cnd-mne browse ../../datasets/LalorNatSpeech/dataCND --subject 10   # open a CND subject
@@ -59,7 +119,9 @@ Tips:
 
 ---
 
-## Option 2: the terminal
+## Option 3: one command at a time
+
+The scripts above run these commands for you.
 
 **CND → BIDS** (`--verify` reads the BIDS back and compares it with the CND):
 
@@ -91,11 +153,8 @@ there are `.TextGrid` files, **Word Onset Vectors (all words)** to `dataStim.mat
 (see [docs/envelope.md](docs/envelope.md)).
 `--envelope-method hilbert` (default) is the method of the CNSP datasets.
 
-Two options fix common problems in other people's datasets:
-- `--montage biosemi128`: electrode positions from an MNE standard cap when the dataset
-  has no `electrodes.tsv` (every channel name must be on that cap).
-- `--stored-unit uV`: the real unit of the values when the dataset declares the wrong
-  one. The converter warns when EEG values are above 1 V, which means exactly this.
+`--montage biosemi128` and `--stored-unit uV` make up for how ds004408 is stored (see
+[Problems in datasets](#problems-in-datasets-not-in-the-converter)).
 
 Other commands:
 
@@ -142,17 +201,18 @@ CND → BIDS → CND is exact. BIDS written by this tool passed bids-validator 1
 **3. Look at it.** Open the original and the converted dataset in the viewer
 (Option 1) and check the channels, events and bad channels.
 
-To check that the converted data also gives the same **analysis** results, use
-`CNSP/standardAnalysisScripts/CNSP2025_convertedDataAnalysis.m`. It runs the CNSP
-preprocessing and forward TRF on the lab's CND and on converted CND, and plots them
-side by side.
+To check that converted data also gives the same **analysis** results, run
+`CNSP/standardAnalysisScripts/CNSP2025_convertedDataAnalysis.m` with `refDatasetName`
+set: it compares one converted subject with the same person in a CND made by the lab
+(ds004408 sub-004 is LalorNatSpeech subject 10: same TRF, shape r = 0.996).
 
 ---
 
 ## Using the result in the CNSP scripts
 
-Put the output in `CNSP/datasets/<name>/dataCND/` and set `datasetName = '<name>'`
-in `CNSP2025_EEGpreprocessing.m` and `CNSP2025_forwardTRF_example1.m`.
+`bids2cnd.py` puts the output in `CNSP/datasets/<name>/dataCND/`. Set
+`datasetName = '<name>'` in `CNSP2025_convertedDataAnalysis.m` (or in
+`CNSP2025_EEGpreprocessing.m` and `CNSP2025_forwardTRF_example1.m`).
 
 For CND made from a BIDS dataset that this tool did not write:
 - **Use `reRefType = 'Avg'`**: mastoid channels are only kept if the BIDS dataset
@@ -162,20 +222,39 @@ For CND made from a BIDS dataset that this tool did not write:
 
 ---
 
-## Known limits
+## Problems in datasets, not in the converter
+
+The converter copies the data exactly as the dataset stores them: round trips are
+exact, and ds004408 sub-004, converted from OpenNeuro, gives the same TRF as the lab's
+own CND of that person. So when a converted dataset looks wrong, the cause is almost
+always how the BIDS dataset was stored. A well-structured BIDS dataset needs none of
+the fixes below. The converter warns where it can, and each problem has a setting:
+
+| Problem in the dataset | What you see | Fix (`bids2cnd.py` / command option) |
+|---|---|---|
+| Wrong unit declared (e.g. ds004408: microvolts labelled as volts) | Warning "EEG values above 1 V" | `storedUnit = "uV"` / `--stored-unit uV` |
+| No `electrodes.tsv` | No electrode positions: no scalp maps, no bad-channel interpolation | `montage = "biosemi128"` (the cap used) / `--montage` |
+| Audio not linked to the runs (no `stim_file` column in `events.tsv`) | No speech envelope | `audio = "stimuli/audio{run:02d}.wav"` / `--audio` |
+| Channel types `n/a` | Error asking you to confirm they are EEG | `--treat-misc-as-eeg` |
+| Mastoids typed as EEG, or missing | No `extChan`, so no mastoid reference | `reRefType = 'Avg'` in MATLAB |
+| EEG and audio not aligned in time | No speech tracking (r ≈ 0) although the conversion is exact | None in the converter: check the dataset's README and `events.tsv` |
+| Little data per participant (e.g. 2 runs) | Weak or no TRF for some participants | Download more runs (`runs = "all"`) |
+
+Also handled automatically: participants who heard different stimuli or orders get
+one `dataStim<N>.mat` each.
+
+## Limits of the converter
 
 - **EEG only.** MEG and fNIRS stop with an error.
-- **Units.** If a CND file does not say its unit, you must give it (`--neural-unit`),
-  as confirmed by the data owner.
-- **Electrode positions** in BIDS come from CND `chanlocs` and a scale assumption
-  (`--coordinate-scale`), not from a measurement.
-- **Empty trials** cannot be stored as BIDS runs.
-- **Event features** from someone else's BIDS are impulse tracks named after the raw
-  event codes; a continuous feature such as the envelope needs the audio.
+- **One condition per task.** `condIdxs` is 1 for every trial; datasets with several
+  conditions need a way to map them from `events.tsv` (not built yet).
 - **Word onsets** from a TextGrid mark every word; the lab's CND marks content words
   only, so the feature is named "Word Onset Vectors (all words)".
-- **Mastoids:** a BIDS dataset without EOG/ECG/EMG-typed mastoid channels gives a CND
-  without `extChan`, so use `reRefType = 'Avg'`.
+- **The EEG keeps its original sampling rate** (CNSP preprocessing downsamples it).
+- **CND → BIDS:** a CND file without a unit needs it given (`neuralUnit` /
+  `--neural-unit`), as confirmed by the data owner; electrode positions in BIDS come
+  from CND `chanlocs` and a scale (`coordinateScale` / `--coordinate-scale`), not from a
+  measurement; empty trials cannot be stored as BIDS runs.
 
 Datasets tested so far: [docs/datasets-tested.md](docs/datasets-tested.md).
 

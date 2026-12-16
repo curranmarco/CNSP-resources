@@ -1126,7 +1126,8 @@ def _warn_implausible_amplitude(raws: Sequence[mne.io.BaseRaw]) -> None:
                 "EEG values above 1 V: the dataset's units are probably wrong "
                 "(check units in channels.tsv and the EEG file header). "
                 "Values were converted as stored; if you know their real unit, "
-                "convert again with stored_unit / --stored-unit (e.g. uV).",
+                "convert again with storedUnit (bids2cnd.py) or --stored-unit, e.g. uV. "
+                "This is a problem in how the dataset is stored, not in the conversion.",
                 RuntimeWarning,
                 stacklevel=3,
             )

@@ -1,6 +1,6 @@
-function cmp = plotLabVsConverted(resLab, resConv, resRef, labelLab, labelConv, figTitleStr, outFile)
-%PLOTLABVSCONVERTED  Side-by-side figure: lab TRF vs TRF from a converted CND.
-%   resLab, resConv : outputs of cnspForwardTRF (same runs, same settings)
+function cmp = mTRF_plotTRFComparison(resLab, resConv, resRef, labelLab, labelConv, figTitleStr, outFile)
+%MTRF_PLOTTRFCOMPARISON  Side-by-side figure: lab TRF vs TRF from a converted CND.
+%   resLab, resConv : outputs of cndForwardTRF (same runs, same settings)
 %   resRef          : optional extra lab result drawn in grey (e.g. all trials), or []
 %   Returns cmp with the numbers printed in the summary.
 %

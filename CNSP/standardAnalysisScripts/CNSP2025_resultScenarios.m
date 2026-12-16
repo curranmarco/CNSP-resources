@@ -11,11 +11,11 @@
 % something, copy that call into your own script and edit its options
 % (type "help cndtopoplot" or "help cndtopoplotScenarios" for the list).
 %
-% Functions used (all in ../libs/evander_utils/):
-%   cndtopoplot, cndtopoplotScenarios  - scalp maps (topoplots)
-%   plotTRFweightsSEM                  - TRF waveforms with SEM shading
-%   cnsp_plotTRFPeaks                  - TRF peaks + click-to-see scalp map
-%   cndCheck                           - CND format checks
+% Functions used (Evander's, in ../libs/cnsp_utils/):
+%   cnd/cndtopoplot, cnd/cndtopoplotScenarios - scalp maps (topoplots)
+%   cnd/cndCheck                              - CND format checks
+%   mTRF_plotTRFWeightsSEM                    - TRF waveforms with SEM shading
+%   mTRF_plotTRFPeaks                         - TRF peaks + click-to-see scalp map
 % Authors: Evander (functions), CNSP initiative
 % Version 0.1 - 26/10/2026
 
@@ -26,7 +26,6 @@ close all
 libs = fullfile('..', 'libs');
 addpath(fullfile(libs, 'cnsp_utils'));
 addpath(fullfile(libs, 'cnsp_utils', 'cnd'));
-addpath(fullfile(libs, 'evander_utils'));
 addpath(fullfile(libs, 'mTRF-Toolbox_v2', 'mtrf'));
 addpath(genpath(fullfile(libs, 'eeglab', 'functions')));
 
@@ -86,12 +85,12 @@ cndtopoplotScenarios('channelStd', 'dataFolder', dataFolder);
 [~, order] = sort(mean(rAllElec, 2), 'descend');
 bestChannels = {chanlocs(order(1:3)).labels};
 figure('Color', 'w', 'Name', 'TRF with SEM');
-plotTRFweightsSEM(modelAll, chanlocs, 1, bestChannels, 1, 14);
+mTRF_plotTRFWeightsSEM(modelAll, chanlocs, 1, bestChannels, 1, 14);
 
 %% B2. TRF peaks: click anywhere on the TRF line to see its scalp map
 % Note: peaks are found on the average across all electrodes; compare them
 % with the GFP peaks of A5 (which do not cancel out across the scalp).
-peaks = cnsp_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2, ...
+peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2, ...
     'timeRange', [-100 600], 'figTitle', 'TRF peaks');
 
 %% B3. Check that the dataset follows the CND format (one subject)

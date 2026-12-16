@@ -1,282 +1,199 @@
 % Cognition and Natural Sensory Processing (CNSP) open-science initiative
-% Analysis check on a dataset converted from BIDS to CND
+% Forward TRF on a dataset converted from BIDS
 %
-% Does a CND made by cnd-mne-converter (from-bids) behave like a CND made
-% by the lab? Two checks, both with the standard CNSP tools:
-%   Part A - Speech envelope: our envelope (computed from the BIDS audio of
-%            OpenNeuro ds004408) against the envelope stored in the lab's
-%            LalorNatSpeech CND (same audiobook segments).
-%   Part B - Forward TRF: the CNSP preprocessing and forward-TRF steps run on
-%            the lab's CND and on each converted CND, same runs, same
-%            settings; the standard CNSP figure for each, plus a side-by-side
-%            figure per converted dataset.
-%            Converted datasets:
-%            1. LalorNatSpeech_roundtrip: the lab's subject 10 after
-%               CND -> BIDS -> CND (tests the converter, same person).
-%            2. ds004408_converted: OpenNeuro ds004408 sub-001 to sub-005,
-%               BIDS -> CND with the envelope from the audio (tests external
-%               data; runs 1-2 only on this laptop). sub-004 is the same
-%               person as the lab's subject 10 (identical EEG), so it is the
-%               direct check; the others are different people.
+% This script runs the CNSP preprocessing and forward-TRF analysis (the
+% same steps and settings as CNSP2025_EEGpreprocessing.m and
+% CNSP2025_forwardTRF_example1.m) on a dataset converted from BIDS with
+% ../libs/cnd_bids_converter/bids2cnd.py. Optionally, it also compares one
+% converted subject with the same person in a CND made by the lab.
 %
-% Data needed (already in place on Marco's laptop):
-%   ../datasets/LalorNatSpeech/dataCND/             dataSub10.mat, dataStim.mat
-%   ../datasets/LalorNatSpeech_roundtrip/dataCND/   dataSub10.mat, dataStim.mat
-%       (cnd-mne from-bids repos/demo/cnd_to_bids --subject 10 --task natspeech)
-%   ../datasets/ds004408_converted/dataCND/         dataSub1-5.mat, dataStim.mat
-%       (cnd-mne from-bids ds004408 --subject 00X --task listening
-%        --audio "stimuli/audio{run:02d}.wav" --montage biosemi128
-%        --stored-unit uV --output ... --overwrite)
-%   ../../../open-datasets/ds004408/stimuli/        audio01.wav (optional, for the waveform)
+% To analyse another dataset:
+%   1. convert it with bids2cnd.py (see ../libs/cnd_bids_converter/README.md);
+%   2. set datasetName below to the same name;
+%   3. run this script (or section by section, Ctrl/Cmd+Enter).
 %
-% Run it section by section (Cmd+Enter on Mac), from the
-% standardAnalysisScripts folder.
+% The repository includes one converted subject as an example
+% (../datasets/ds004408/: OpenNeuro ds004408, sub-004, runs 1-2).
 %
-% The preprocessing and TRF steps are those of CNSP2025_EEGpreprocessing.m
-% and CNSP2025_forwardTRF_example1.m (Giovanni M. Di Liberto), moved into
-% functions in convertedAnalysis_utils/ so they can run on two datasets in
-% one go. What differs is listed in each function's help.
+% Author: Marco Curran (MSc thesis, Trinity College Dublin), based on the
+%         CNSP2025 standard analysis scripts by Giovanni M. Di Liberto
+% Last update: 16 December 2026
 
-%% 0. Settings and paths
 clear
 close all
-
 addpath ../libs/cnsp_utils
 addpath ../libs/cnsp_utils/cnd
-addpath ../libs/evander_utils               % cndtopoplot (section B5)
 addpath ../libs/mTRF-Toolbox_v2/mtrf
 addpath ../libs/NoiseTools
 addpath ../libs/eeglab
 addpath convertedAnalysis_utils
-if ~exist('OCTAVE_VERSION','builtin')
-    eeglab      % adds EEGLAB's own subfolders (topoplot, interpolation)
-    close
-else
-    addpath(genpath('../libs/eeglab/functions'));
+eeglab
+close
+
+% Parameters - dataset converted from BIDS
+datasetName = 'ds004408'; % this is the name of the dataset folder (which must be inside ../datasets/)
+reRefType = 'Avg';        % 'Avg', or 'Mastoids' if the dataset has mastoid channels (eeg.extChan)
+freqBand = 5;             % 1: delta, 2: theta, 3: alpha, 4: beta, 5: 1-8Hz; 6: broadband
+                          % see getFreqParams function
+stimIdx = 1;              % feature index; 1: speech envelope (when converted with audio)
+condIdx = 1;              % condition index (converted datasets have one condition)
+
+% Optional - compare one subject with the same person in a CND made by the
+% lab. Leave refDatasetName empty ('') to skip. Example: ds004408 sub-004
+% is subject 10 of the lab's LalorNatSpeech dataset.
+refDatasetName = '';      % e.g. 'LalorNatSpeech'
+refSubject = 10;          % subject number in the lab's dataset
+convSubject = 4;          % the same person in the converted dataset
+
+% Fixed parameters (the same as in the CNSP standard scripts)
+downFs = 64; % Hz
+dataMainFolder = '../datasets/';
+dataCNDSubfolder = '/dataCND/';
+redoPreprocessing = false; % true: preprocess again even if pre_dataSub*.mat exists
+eegFilenames = dir([dataMainFolder,datasetName,dataCNDSubfolder,'dataSub*.mat']);
+nSubs = length(eegFilenames);
+if nSubs == 0
+    error('No dataSub*.mat in %s. Convert the dataset first with bids2cnd.py.', ...
+        [dataMainFolder,datasetName,dataCNDSubfolder]);
 end
 
-dataMainFolder   = '../datasets/';
-labDataset       = 'LalorNatSpeech';      % the lab's CND
-convDataset      = 'ds004408_converted';  % our CND converted from OpenNeuro BIDS (Part A uses its envelope)
-audioFolder      = '../../../open-datasets/ds004408/stimuli/';
-refChanlocs      = '../datasets/LalorNatSpeech/chanlocs128.mat';
-trials           = [1 2];   % runs present in both (ds004408 has runs 1-2 on this laptop)
-
-% Part B: converted datasets, the subject file in each, their labels, and
-% which trials to use ([] = all trials). The lab data are run on the same
-% trials each time.
-convDatasets = {'LalorNatSpeech_roundtrip', 'ds004408_converted', 'ds004408_converted', ...
-                'ds004408_converted', 'ds004408_converted', 'ds004408_converted'};
-convSubFiles = {'dataSub10.mat', 'dataSub4.mat', 'dataSub1.mat', 'dataSub2.mat', 'dataSub3.mat', 'dataSub5.mat'};
-convLabels   = {'Lab subject 10 after CND -> BIDS -> CND', ...
-                'ds004408 sub-004 (= lab subject 10, OpenNeuro BIDS -> CND)', ...
-                'ds004408 sub-001 (OpenNeuro BIDS -> CND)', 'ds004408 sub-002 (OpenNeuro BIDS -> CND)', ...
-                'ds004408 sub-003 (OpenNeuro BIDS -> CND)', 'ds004408 sub-005 (OpenNeuro BIDS -> CND)'};
-convTrials   = {[], [1 2], [1 2], [1 2], [1 2], [1 2]};
-convTags     = cellfun(@(d,f) [d,'_',erase(f,'.mat')], convDatasets, convSubFiles, 'UniformOutput', false);
-redoPreprocessing = true;   % true: every dataset goes through exactly the same preprocessing code here
-
-% Same values as the CNSP standard scripts
-downFs    = 64;             % Hz
-freqBand  = 5;              % 1-8 Hz
-reRefType = 'Avg';          % 'Mastoids' is not possible: the converted CND has no mastoid channels
-opt.tmin = -100; opt.tmax = 600;
+% TRF hyperparameters (as in CNSP2025_forwardTRF_example1.m)
+opt.tmin = -100;
+opt.tmax = 600;
 opt.lambdas = [1e-4,1e-3,1e-2,1e-1,1e0,1e1,1e2,1e3,1e4];
-opt.stimIdx = 1;            % 1 = speech envelope in both datasets
-opt.condIdx = 1;
+opt.stimIdx = stimIdx;
+opt.condIdx = condIdx;
 opt.reRefType = reRefType;
 opt.downFs = downFs;
+opt.trials = [];          % [] = all trials
 
 [freqBandName,~] = getFreqParams(freqBand);
-labFolder  = [dataMainFolder,labDataset,'/dataCND/'];
-convFolder = [dataMainFolder,convDataset,'/dataCND/'];
-outFolder = ['resultFigures/',freqBandName,'/convertedCheck/'];
-if ~exist(outFolder,'dir'), mkdir(outFolder); end
+cndFolder = [dataMainFolder,datasetName,dataCNDSubfolder];
+resultFolder = ['resultFigures/',freqBandName,'/',datasetName,'/'];
+if ~exist(resultFolder,'dir'), mkdir(resultFolder); end
 
-%% A1. Speech envelope: load both
-load([labFolder,'dataStim.mat'],'stim'); stimLab = stim;
-load([convFolder,'dataStim.mat'],'stim'); stimConv = stim;
-envLabIdx  = findFeature(stimLab,'envelope');
-envConvIdx = findFeature(stimConv,'envelope');
-fprintf('Lab envelope feature: "%s" | ours: "%s" | fs %g Hz vs %g Hz\n', ...
-    stimLab.names{envLabIdx}, stimConv.names{envConvIdx}, stimLab.fs, stimConv.fs);
+% One dataStim.mat for all subjects, or one dataStim<N>.mat per subject
+% (when subjects heard different stimuli or orders)
+subNumber = @(name) regexprep(name,'\D','');
+sameStim = exist([cndFolder,'dataStim.mat'],'file') > 0;
+stimFileOf = @(name) [cndFolder,'dataStim',repmat(subNumber(name),1,~sameStim),'.mat'];
 
-envR = zeros(1,length(trials)); envScale = envR; envRelDiff = envR;
-for k = 1:length(trials)
-    tr = trials(k);
-    a = double(stimLab.data{envLabIdx,tr}(:));
-    b = double(stimConv.data{envConvIdx,tr}(:));
-    lastSound = find(b,1,'last');
-    n = min(length(a),length(b));
-    envR(k)      = pearsonR(a(1:n),b(1:n));
-    envScale(k)  = (a(1:n)'*b(1:n))/(a(1:n)'*a(1:n));   % best single factor: ours ~ envScale * lab
-    envRelDiff(k)= 100*norm(b(1:n)/envScale(k)-a(1:n))/norm(a(1:n));
-    fprintf(['Run %d: r = %.4f | ours = %.4f x lab (1 = same scale) | difference = %.2f%% of the lab envelope\n' ...
-             '       lengths: lab %d samples, ours %d samples (sound ends at %.2f s)\n'], ...
-        tr, envR(k), envScale(k), envRelDiff(k), length(a), length(b), lastSound/stimConv.fs);
-end
+%% 1. Check the converted files (cndCheck)
+% Each file is checked on its own: the cross-file check also flags valid
+% CND (e.g. the lab's own datasets), where stimulus and EEG can have
+% different sampling rates and lengths.
+stimFile = stimFileOf(eegFilenames(1).name);
+[~,~,stimOK] = cndCheck(stimFile,[],0);
+[~,~,eegOK]  = cndCheck([],[cndFolder,eegFilenames(1).name],0);
+checkText = {'has problems (run cndCheck with verbose = 1 to see them)', 'passed'};
+fprintf('cndCheck: %s %s | %s %s\n', stimFile(length(cndFolder)+1:end), checkText{stimOK+1}, eegFilenames(1).name, checkText{eegOK+1});
+load(stimFile,'stim')
+fprintf('%s: %d subjects, %d trials, features: %s\n', datasetName, nSubs, ...
+    size(stim.data,2), strjoin(stim.names,', '));
 
-%% A2. Speech envelope figure
-fs = stimLab.fs;
-tr = trials(1);
-a = double(stimLab.data{envLabIdx,tr}(:));
-b = double(stimConv.data{envConvIdx,tr}(:));
-n = min(length(a),length(b)); a = a(1:n); b = b(1:n);   % both as stored (same scale)
-win = [20 30];                                 % seconds to zoom in on
-idx = (round(win(1)*fs)+1):round(win(2)*fs);
-t = (idx-1)/fs;
-scaleBy = max(a(idx));                         % one scale for both envelopes (after removing the factor)
-
-fig = figure('Name','Speech envelope: lab CND vs converted','Color','w','Position',[50 50 1100 800]);
-
-subplot(3,2,[1 2]); hold on
-audioFile = sprintf('%saudio%02d.wav',audioFolder,tr);
-if exist(audioFile,'file')
-    [wav,fsAudio] = audioread(audioFile);
-    wav = wav(:,1);
-    aIdx = (round(win(1)*fsAudio)+1):round(win(2)*fsAudio);
-    aIdx = aIdx(1:10:end);
-    plot((aIdx-1)/fsAudio, wav(aIdx)/max(abs(wav(aIdx))), 'Color',[0.8 0.8 0.8]);
-end
-plot(t, a(idx)/scaleBy, 'k', 'LineWidth', 2);
-plot(t, b(idx)/scaleBy, 'r--', 'LineWidth', 1.5);
-xlim(win); ylim([-1 1.2]);
-xlabel('Time (s)'); ylabel('Amplitude (normalised)');
-title(sprintf('Run %d: audio (grey), lab envelope (black), ours (red dashed; ours = %.4f x lab)', tr, envScale(1)));
-legendItems = {'Lab CND envelope','Our envelope (from BIDS audio)'};
-if exist('wav','var'), legendItems = [{'Audio'}, legendItems]; end
-legend(legendItems,'Location','northeast'); grid on; box on
-
-subplot(3,2,[3 4]);
-tAll = (0:n-1)/fs;
-plot(tAll, (b-a)/scaleBy, 'Color',[0.6 0 0]); hold on
-plot([0 tAll(end)],[0 0],'k:');
-xlim([0 tAll(end)]); ylim([-1 1]);
-xlabel('Time (s)'); ylabel('Ours - lab (same scale)');
-title(sprintf('Run %d: difference over the whole run, same scale as above (%.2f%% of the lab envelope)', tr, envRelDiff(1))); grid on; box on
-
-subplot(3,2,5);
-k = 1:5:n;
-plot(a(k), b(k), '.', 'Color',[0.2 0.2 0.8], 'MarkerSize',4); hold on
-lims = [min([a;b]) max([a;b])];
-plot(lims, lims, 'k--');
-axis([lims lims]); axis square
-xlabel('Lab envelope'); ylabel('Our envelope');
-title(sprintf('Run %d: sample by sample (r = %.4f)', tr, envR(1))); grid on; box on
-
-subplot(3,2,6);
-bar(envR, 0.5, 'FaceColor',[0.3 0.3 0.3]); hold on
-for k = 1:length(trials)
-    text(k, envR(k)+0.0005, sprintf('r = %.4f', envR(k)), 'HorizontalAlignment','center','VerticalAlignment','bottom');
-end
-set(gca,'XTick',1:length(trials),'XTickLabel',arrayfun(@(x) sprintf('Run %d',x),trials,'UniformOutput',false));
-ylim([min(0.99, min(envR)-0.002) 1.001]);
-ylabel('Correlation (r)'); title('Lab vs ours, per run'); grid on; box on
-
-figTitle('Speech envelope: lab''s LalorNatSpeech CND vs our CND converted from OpenNeuro ds004408');
-savefig(fig, [outFolder,'A_speechEnvelope.fig']);
-print(fig, [outFolder,'A_speechEnvelope.png'], '-dpng', '-r150');
-
-%% B1. Preprocessing (same steps as CNSP2025_EEGpreprocessing.m, 1-8 Hz only)
-allDatasets = [{labDataset}, convDatasets];
-allSubFiles = [{'dataSub10.mat'}, convSubFiles];
-preFiles = cell(size(allDatasets));
-for d = 1:length(allDatasets)
-    folder = [dataMainFolder,allDatasets{d},'/dataCND/'];
-    eegFile = dir([folder,allSubFiles{d}]);
-    preFiles{d} = [folder,freqBandName,'/pre_',eegFile(1).name];
-    if exist(preFiles{d},'file') && ~redoPreprocessing
-        fprintf('%s: using existing %s\n', allDatasets{d}, preFiles{d});
+%% 2. Preprocessing (same steps as CNSP2025_EEGpreprocessing.m)
+if ~exist([cndFolder,freqBandName],'dir'), mkdir([cndFolder,freqBandName]); end
+for sub = 1:nSubs
+    eegPreFilename = [cndFolder,freqBandName,'/pre_',eegFilenames(sub).name];
+    if exist(eegPreFilename,'file') && ~redoPreprocessing
+        disp(['Already preprocessed: ',eegFilenames(sub).name])
         continue
     end
-    fprintf('%s: preprocessing %s...\n', allDatasets{d}, eegFile(1).name);
-    eeg = importdata([folder,eegFile(1).name]);
-    [eeg.chanlocs, filled] = ensureChanlocPositions(eeg.chanlocs, refChanlocs);
-    if filled
-        disp('  Electrode positions were missing (no electrodes.tsv in the BIDS): copied from chanlocs128.mat by label (same BioSemi 128 cap).')
+    disp(['Preprocessing ',eegFilenames(sub).name])
+    eeg = importdata([cndFolder,eegFilenames(sub).name]);
+    eeg = cndPreprocess(eeg,freqBand,downFs);
+    save(eegPreFilename,'eeg')
+end
+
+%% 3. Forward TRF (same steps as CNSP2025_forwardTRF_example1.m)
+clear rAll rAllElec modelAll
+resAll = cell(1,nSubs);
+figure('Name',['Forward TRF - ',datasetName],'Color','w');
+for sub = 1:nSubs
+    disp(['Forward TRF: ',eegFilenames(sub).name])
+    load([cndFolder,freqBandName,'/pre_',eegFilenames(sub).name],'eeg')
+    load(stimFileOf(eegFilenames(sub).name),'stim')
+    resAll{sub} = cndForwardTRF(eeg,stim,opt);
+    rAll(sub) = resAll{sub}.rAll;
+    rAllElec(:,sub) = resAll{sub}.rAllElec;
+    modelAll(sub) = resAll{sub}.model;
+    mTRF_plotForwardTRF(resAll{sub}.eeg,modelAll,rAllElec);
+    drawnow;
+end
+disp(['Mean r = ',num2str(mean(rAll))])
+
+% Saving results in the same format as CNSP2025_forwardTRF_example1.m
+chanlocs = resAll{1}.eeg.chanlocs;
+resultsFile = sprintf('%sTRF_nSub%d_condIdx%d_stimIdx%d',resultFolder,nSubs,condIdx,stimIdx);
+save([resultsFile,'.mat'],'modelAll','rAll','rAllElec','chanlocs')
+savefig([resultsFile,'.fig'])
+fprintf('\n%-16s %8s %8s\n','Subject','r','lambda');
+for sub = 1:nSubs
+    fprintf('%-16s %8.4f %8g\n', erase(eegFilenames(sub).name,'.mat'), rAll(sub), resAll{sub}.bestLambda);
+end
+fprintf('Results saved in %s\n', resultFolder);
+
+%% 4. Optional: compare with the same person in a CND made by the lab
+if ~isempty(refDatasetName)
+    refFolder = [dataMainFolder,refDatasetName,dataCNDSubfolder];
+    refFile = sprintf('dataSub%d.mat',refSubject);
+    convFile = sprintf('dataSub%d.mat',convSubject);
+    convIdx = find(strcmp({eegFilenames.name},convFile),1);
+    if isempty(convIdx), error('%s is not in %s', convFile, cndFolder); end
+    refStim = load([refFolder,'dataStim.mat'],'stim'); refStim = refStim.stim;
+    load(stimFileOf(convFile),'stim')
+
+    % 4a. Speech envelope: ours (from the BIDS audio) vs the lab's, same stimuli
+    stimIdxs = 1:size(stim.data,2);
+    if isfield(stim,'stimIdxs'), stimIdxs = double(stim.stimIdxs(:)'); end
+    envConv = cndFindFeature(stim,'envelope');
+    envRef  = cndFindFeature(refStim,'envelope');
+    fprintf('\nSpeech envelope, ours vs %s (same audio segments):\n', refDatasetName);
+    for k = 1:length(stimIdxs)
+        a = double(refStim.data{envRef,stimIdxs(k)}(:));
+        b = double(stim.data{envConv,k}(:));
+        n = min(length(a),length(b));
+        fprintf('  segment %d: r = %.4f | scale ours/lab = %.4f | length %d vs %d samples\n', ...
+            stimIdxs(k), pearsonR(a(1:n),b(1:n)), (a(1:n)'*b(1:n))/(a(1:n)'*a(1:n)), length(b), length(a));
     end
-    eeg = cnspPreprocessCND(eeg,freqBand,downFs);
-    if ~exist([folder,freqBandName],'dir'), mkdir([folder,freqBandName]); end
-    save(preFiles{d},'eeg')
-end
+    a = double(refStim.data{envRef,stimIdxs(1)}(:));
+    b = double(stim.data{envConv,1}(:));
+    n = min(length(a),length(b));
+    win = round(20*stim.fs)+1:round(30*stim.fs);
+    fig = figure('Name','Speech envelope: lab vs converted','Color','w','Position',[50 50 1100 400]);
+    subplot(1,3,[1 2]); hold on
+    plot((win-1)/stim.fs, a(win), 'k', 'LineWidth', 2);
+    plot((win-1)/stim.fs, b(win), 'r--', 'LineWidth', 1.5);
+    xlabel('Time (s)'); ylabel('Envelope'); grid on; box on
+    legend({['Lab (',refDatasetName,')'],['Converted (',datasetName,')']},'Location','northeast','Interpreter','none');
+    title(sprintf('Segment %d, 20-30 s', stimIdxs(1)));
+    subplot(1,3,3);
+    plot(a(1:5:n), b(1:5:n), '.', 'MarkerSize', 4); hold on
+    lims = [min([a;b]) max([a;b])]; plot(lims, lims, 'k--'); axis([lims lims]); axis square
+    xlabel('Lab'); ylabel('Converted'); grid on; box on
+    title(sprintf('Sample by sample (r = %.4f)', pearsonR(a(1:n),b(1:n))));
+    figTitle(sprintf('Speech envelope: %s vs %s', refDatasetName, datasetName));
+    print(fig,[resultFolder,'compare_speechEnvelope.png'],'-dpng','-r150');
 
-%% B2. Forward TRF (same steps as CNSP2025_forwardTRF_example1.m)
-stimOf = @(name) load([dataMainFolder,name,'/dataCND/dataStim.mat'],'stim');
-
-disp('--- Lab CND, all trials ---')
-load(preFiles{1},'eeg'); S = stimOf(labDataset);
-o = opt; o.trials = [];
-resLabAll = cnspForwardTRF(eeg, S.stim, o);
-
-resLab = cell(size(convDatasets)); resConv = resLab;
-for d = 1:length(convDatasets)
-    o = opt; o.trials = convTrials{d};
-    if isempty(o.trials)
-        resLab{d} = resLabAll;
-    elseif d > 1 && isequal(convTrials{d}, convTrials{d-1})
-        resLab{d} = resLab{d-1};     % same lab trials as the previous one
-    else
-        fprintf('--- Lab CND, trials %s ---\n', mat2str(o.trials));
-        load(preFiles{1},'eeg'); S = stimOf(labDataset);
-        resLab{d} = cnspForwardTRF(eeg, S.stim, o);
+    % 4b. Forward TRF: the lab's subject on the same stimuli vs the converted subject
+    refPre = [refFolder,freqBandName,'/pre_',refFile];
+    if ~exist(refPre,'file') || redoPreprocessing
+        disp(['Preprocessing ',refDatasetName,' ',refFile])
+        eeg = importdata([refFolder,refFile]);
+        eeg = cndPreprocess(eeg,freqBand,downFs);
+        if ~exist([refFolder,freqBandName],'dir'), mkdir([refFolder,freqBandName]); end
+        save(refPre,'eeg')
     end
-    fprintf('--- %s ---\n', convLabels{d});
-    load(preFiles{d+1},'eeg'); S = stimOf(convDatasets{d});
-    resConv{d} = cnspForwardTRF(eeg, S.stim, o);
+    load(refPre,'eeg')
+    optRef = opt; optRef.trials = stimIdxs;    % the lab's trials with the same audio, same settings
+    resRef = cndForwardTRF(eeg,refStim,optRef);
+    resConv = resAll{convIdx};
+    cmp = mTRF_plotTRFComparison(resRef, resConv, [], ...
+        sprintf('%s subject %d', refDatasetName, refSubject), ...
+        sprintf('%s %s', datasetName, erase(convFile,'.mat')), ...
+        sprintf('Forward TRF (stimIdx %d, %s): lab CND vs converted', stimIdx, freqBandName), ...
+        [resultFolder,'compare_TRF']);
+    fprintf(['\nTRF, lab vs converted:\n  mean r: lab %.4f | converted %.4f\n' ...
+             '  GFP peak: lab %d ms | converted %d ms\n  TRF shape r = %.2f | GFP r = %.2f | r-map r = %.2f\n'], ...
+        cmp.rLab, cmp.rConv, round(cmp.peakLab), round(cmp.peakConv), cmp.trfShapeR, cmp.gfpR, cmp.rMapR);
 end
-save([outFolder,'TRF_labVsConverted.mat'],'resLabAll','resLab','resConv','convDatasets','convSubFiles','convLabels','convTrials','opt');
-
-%% B3. The standard CNSP figure for each (mTRF_plotForwardTRF)
-fig = figure('Name','CNSP forward TRF - lab CND','Color','w','Position',[50 50 900 700]);
-mTRF_plotForwardTRF(resLabAll.eeg, resLabAll.model, resLabAll.rAllElec);
-figTitle(sprintf('Lab CND (LalorNatSpeech subject 10), all %d trials', resLabAll.nTrials));
-print(fig,[outFolder,'B_TRF_lab_allTrials.png'],'-dpng','-r150');
-for d = 1:length(convDatasets)
-    if ~isempty(convTrials{d}) && (d == 1 || ~isequal(convTrials{d}, convTrials{d-1}))
-        fig = figure('Name',sprintf('CNSP forward TRF - lab CND, trials %s',mat2str(convTrials{d})),'Color','w','Position',[70 70 900 700]);
-        mTRF_plotForwardTRF(resLab{d}.eeg, resLab{d}.model, resLab{d}.rAllElec);
-        figTitle(sprintf('Lab CND (LalorNatSpeech subject 10), trials %s', mat2str(convTrials{d})));
-        print(fig,[outFolder,'B_TRF_lab_trials',sprintf('%d',convTrials{d}),'.png'],'-dpng','-r150');
-    end
-    fig = figure('Name',['CNSP forward TRF - ',convDatasets{d}],'Color','w','Position',[90 90 900 700]);
-    mTRF_plotForwardTRF(resConv{d}.eeg, resConv{d}.model, resConv{d}.rAllElec);
-    figTitle(sprintf('%s, %d trials', convLabels{d}, resConv{d}.nTrials));
-    print(fig,[outFolder,'B_TRF_',convTags{d},'.png'],'-dpng','-r150');
-end
-
-%% B4. Side by side: lab vs each converted dataset
-cmp = cell(size(convDatasets));
-for d = 1:length(convDatasets)
-    if isempty(convTrials{d})
-        labLabel = sprintf('Lab, all %d trials', resLab{d}.nTrials); ref = [];
-    else
-        labLabel = sprintf('Lab, trials %s', mat2str(convTrials{d})); ref = resLabAll;
-    end
-    cmp{d} = plotLabVsConverted(resLab{d}, resConv{d}, ref, labLabel, convLabels{d}, ...
-        sprintf('Forward TRF (envelope, 1-8 Hz): lab CND vs %s', convLabels{d}), ...
-        [outFolder,'B_compare_',convTags{d}]);
-end
-
-fprintf('\n===== Summary =====\n');
-fprintf('Envelope, lab vs ours (ds004408 audio): r = %s; ours = %.4f x lab (1 = same scale)\n', mat2str(envR,4), mean(envScale));
-fprintf('Lab, all %d trials: mean r = %.4f\n', resLabAll.nTrials, resLabAll.rAll);
-for d = 1:length(convDatasets)
-    c = cmp{d};
-    fprintf('%s\n   mean r: lab %.4f | converted %.4f  (lambda %g vs %g)\n', convLabels{d}, c.rLab, c.rConv, c.lambdaLab, c.lambdaConv);
-    fprintf('   GFP peak: lab %d ms | converted %d ms;  TRF shape r = %.2f; GFP r = %.2f; r-map r = %.2f\n', ...
-        round(c.peakLab), round(c.peakConv), c.trfShapeR, c.gfpR, c.rMapR);
-end
-fprintf('Figures saved in %s\n', outFolder);
-
-%% B5. Interactive: all prediction-r maps in Evander's cndtopoplot (slider = dataset)
-rMaps = resLabAll.rAllElec'; frameLabels = {sprintf('Lab, all %d trials',resLabAll.nTrials)};
-for d = 1:length(convDatasets)
-    if ~isempty(convTrials{d}) && (d == 1 || ~isequal(convTrials{d}, convTrials{d-1}))
-        rMaps = [rMaps; resLab{d}.rAllElec']; frameLabels{end+1} = sprintf('Lab, trials %s',mat2str(convTrials{d})); %#ok<AGROW,SAGROW>
-    end
-    rMaps = [rMaps; resConv{d}.rAllElec']; frameLabels{end+1} = convLabels{d}; %#ok<AGROW,SAGROW>
-end
-rMax = max(abs(rMaps(:)));
-cndtopoplot(rMaps, resLabAll.eeg.chanlocs, ...
-    'title', 'Prediction correlation per electrode', 'legend', 'r', ...
-    'frameName', 'Dataset', 'frameLabels', frameLabels, 'clim', [-rMax rMax]);

@@ -25,6 +25,10 @@ cnsp_utils -   Useful collection of scripts and functions. Part of these functio
                use those functions, please remember to acknowledge each of the authors.
                Functions starting with "mTRF" are functions written to extend the
                mTRF-Toolbox that, however, are not part of the official toolbox yet.
+               Also includes functions by Evander: scalp maps (cnd/cndtopoplot,
+               cnd/cndtopoplotScenarios), CND format checks (cnd/cndCheck), TRF plots with
+               SEM (mTRF_plotTRFWeightsSEM) and a TRF peak finder (mTRF_plotTRFPeaks).
+               See cnsp_utils/README_evander.md
 
 
 cnd_bids_converter - Conversion between CND and BIDS (EEG) through MNE-Python, from the
@@ -32,9 +36,6 @@ cnd_bids_converter - Conversion between CND and BIDS (EEG) through MNE-Python, f
                BIDS audio. Python. Based on cnd-mne-converter by Finn Clancy; extended by
                Marco Curran. See cnd_bids_converter/README.md
 
-evander_utils - Scalp maps (cndtopoplot and ready-made scenarios), TRF plots with SEM,
-               TRF peak finder and CND format checks (cndCheck). Written by Evander.
-               See evander_utils/README.md
 
 
 Giovanni Di Liberto
