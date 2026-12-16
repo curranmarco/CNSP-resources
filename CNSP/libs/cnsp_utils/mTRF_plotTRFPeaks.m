@@ -16,12 +16,19 @@ function [peaks, fig] = mTRF_plotTRFPeaks(modelAll, chanlocs, varargin)
 %   'nTroughs'      : Number of negative peaks to detect (default: 3)
 %   'displayTopoplot' : Show interactive figure (default: true)
 %   'figTitle'      : Custom figure title (default: '')
+%   'channels'      : Electrodes whose average TRF is drawn and searched for
+%                     peaks: cell array of labels (e.g. {'A1','C21'}) or
+%                     indices. Default {} = all electrodes. With average
+%                     reference the mean over ALL electrodes is zero at
+%                     every latency, so pass a few electrodes then (e.g.
+%                     the best-predicted ones, or fronto-central ones).
 %
 % OUTPUTS:
 %   peaks : Structure with peak/trough information
 %   fig   : Figure handle (empty if displayTopoplot=false)
 %
 % Author: Evander (CNSP). Previously named cnsp_plotTRFPeaks.
+% 'channels' option added by Marco Curran (Dec 2026), for average-referenced data.
 
 %% Parse input arguments
 p = inputParser;
@@ -33,10 +40,11 @@ addParameter(p, 'nPeaks', 3, @(x) isempty(x) || (isscalar(x) && x>=0));
 addParameter(p, 'nTroughs', 3, @(x) isempty(x) || (isscalar(x) && x>=0));
 addParameter(p, 'displayTopoplot', true, @islogical);
 addParameter(p, 'figTitle', '', @ischar);
+addParameter(p, 'channels', {}, @(x) iscell(x) || isnumeric(x) || ischar(x));
 parse(p, modelAll, chanlocs, varargin{:});
 
 %% Prepare TRF data structure
-TRFtopo = prepareTRFData(modelAll, chanlocs, p.Results.dim2plot, p.Results.timeRange);
+TRFtopo = prepareTRFData(modelAll, chanlocs, p.Results.dim2plot, p.Results.timeRange, p.Results.channels);
 
 %% Detect peaks and troughs
 peaks = detectPeaksAndTroughs(TRFtopo, p.Results.nPeaks, p.Results.nTroughs);
@@ -49,7 +57,7 @@ end
 
 end
 
-function TRFtopo = prepareTRFData(modelAll, chanlocs, dim2plot, timeRange)
+function TRFtopo = prepareTRFData(modelAll, chanlocs, dim2plot, timeRange, channels)
 % PREPARETRFDATA - Convert model data to TRFtopo structure
 %
 % This function handles different data formats and creates a standardized
@@ -113,7 +121,29 @@ TRFtopo.nTimePoints = length(TRFtopo.times);
 TRFtopo.nChannels = length(chanlocs);
 TRFtopo.chanlocs = chanlocs;
 TRFtopo.topographies = topoData; % [timepoints × channels]
-TRFtopo.meanTRF = mean(TRFtopo.topographies, 2);
+% Electrodes for the TRF line and the peak search (default: all)
+if ischar(channels), channels = {channels}; end
+if isempty(channels)
+    chIdx = 1:size(TRFtopo.topographies, 2);
+    TRFtopo.traceLabel = 'Mean TRF Weight (all electrodes)';
+elseif iscell(channels)
+    labels = {chanlocs.labels};
+    chIdx = find(ismember(labels, channels));
+    missing = setdiff(channels, labels(chIdx));
+    if ~isempty(missing)
+        error('Channels not found in chanlocs: %s', strjoin(missing, ', '));
+    end
+    TRFtopo.traceLabel = ['Mean TRF Weight (', strjoin(labels(chIdx), ', '), ')'];
+else
+    chIdx = channels(:)';
+    TRFtopo.traceLabel = sprintf('Mean TRF Weight (%d electrodes)', numel(chIdx));
+end
+TRFtopo.channels = chIdx;
+TRFtopo.meanTRF = mean(TRFtopo.topographies(:, chIdx), 2);
+if isempty(channels) && max(abs(TRFtopo.meanTRF)) < 1e-6 * max(abs(TRFtopo.topographies(:)))
+    warning(['The mean TRF over all electrodes is zero (average-referenced data?), ' ...
+        'so its peaks mean nothing. Pass ''channels'', e.g. the best-predicted electrodes.']);
+end
 TRFtopo.dim2plot = dim2plot;
 
 % Restrict to specified time range
@@ -314,7 +344,7 @@ end
 
 % Formatting
 xlabel('Time (ms)', 'FontSize', 12);
-ylabel('Mean TRF Weight', 'FontSize', 12);
+ylabel(TRFtopo.traceLabel, 'FontSize', 12);
 
 if isempty(figTitle)
     title('Click anywhere on TRF line to see topography', ...

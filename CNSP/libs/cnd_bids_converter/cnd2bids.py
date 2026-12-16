@@ -1,5 +1,5 @@
 # ruff: noqa: E402, E501
-"""CND -> BIDS: write a CNSP dataset as a BIDS EEG dataset (e.g. to share it).
+"""CND -> BIDS: write a CNSP dataset as a BIDS EEG dataset.
 
 Edit the settings below, then run from this folder (CNSP/libs/cnd_bids_converter):
 

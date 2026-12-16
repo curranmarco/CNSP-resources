@@ -88,9 +88,10 @@ figure('Color', 'w', 'Name', 'TRF with SEM');
 mTRF_plotTRFWeightsSEM(modelAll, chanlocs, 1, bestChannels, 1, 14);
 
 %% B2. TRF peaks: click anywhere on the TRF line to see its scalp map
-% Note: peaks are found on the average across all electrodes; compare them
-% with the GFP peaks of A5 (which do not cancel out across the scalp).
-peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2, ...
+% Note: peaks are found on the average of the 3 best-predicted electrodes of
+% B1 (the average over ALL electrodes is zero with average reference);
+% compare them with the GFP peaks of A5.
+peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'channels', bestChannels, 'nPeaks', 3, 'nTroughs', 2, ...
     'timeRange', [-100 600], 'figTitle', 'TRF peaks');
 
 %% B3. Check that the dataset follows the CND format (one subject)

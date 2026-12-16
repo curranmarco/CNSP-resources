@@ -22,7 +22,8 @@ Adding more subjects or runs
   then run from CNSP/libs/cnd_bids_converter:
     uv run --extra bids --extra download python bids2cnd.py
   It downloads the BIDS files from OpenNeuro into ds004408/bids/ and adds the subjects here.
-  The analysis: CNSP/standardAnalysisScripts/CNSP2025_convertedDataAnalysis.m
+  The analysis: CNSP/standardAnalysisScripts/CNSP2025_convertedDataExample.m (this example,
+  nothing to change) and CNSP2025_convertedDataAnalysis.m (any converted dataset).
 
 Source and licence
   https://openneuro.org/datasets/ds004408 (doi:10.18112/openneuro.ds004408.v1.0.8), CC0.

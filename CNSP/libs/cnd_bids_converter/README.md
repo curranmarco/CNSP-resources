@@ -41,9 +41,12 @@ Run every command below from this folder (`CNSP/libs/cnd_bids_converter`).
 
 The repository includes one converted subject, ready for MATLAB:
 `CNSP/datasets/ds004408/` (OpenNeuro ds004408, natural speech, sub-004, runs 1–2).
-To analyse it, open `CNSP/standardAnalysisScripts/CNSP2025_convertedDataAnalysis.m`
-and run it. It does the CNSP preprocessing and forward TRF and saves the standard
-figure.
+To see what the analysis gives, open
+`CNSP/standardAnalysisScripts/CNSP2025_convertedDataExample.m` in MATLAB and run it:
+nothing to change. It checks the files, does the CNSP preprocessing and forward TRF,
+makes the result figures with Evander's functions, and compares the subject with the
+same person in the lab's own CND. For your own dataset, use
+`CNSP2025_convertedDataAnalysis.m` (same steps, settings at the top).
 
 ## Option 1: the scripts (download, convert, analyse)
 

@@ -28,6 +28,11 @@ with `cnd`, plots of mTRF models start with `mTRF_plot`. Old names:
 To change a figure, copy its one-line call from that script into your own and edit
 the options.
 
+The scripts for datasets converted from BIDS (`CNSP2025_convertedDataExample.m` and
+`CNSP2025_convertedDataAnalysis.m`) use all five functions too: the checks before the
+analysis and the result figures after it (see
+`standardAnalysisScripts/convertedAnalysis_utils/README.md`).
+
 ## The functions
 
 ### cndtopoplot
@@ -96,13 +101,18 @@ mTRF_plotTRFWeightsSEM(modelAll, chanlocs, 1, {'A1','C21'}, 1, 14);
 ### mTRF_plotTRFPeaks
 
 ```matlab
-peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'nPeaks', 3, 'nTroughs', 2);
+peaks = mTRF_plotTRFPeaks(modelAll, chanlocs, 'channels', {'A1','C21'}, 'nPeaks', 3, 'nTroughs', 2);
 ```
 
 Returns the latencies and amplitudes of the peaks and troughs, and opens a figure
-where clicking on the TRF shows the scalp map at that time. Options: `'dim2plot'`,
-`'timeRange'`, `'nPeaks'`, `'nTroughs'`, `'displayTopoplot'` (false = numbers only),
-`'figTitle'`.
+where clicking on the TRF shows the scalp map at that time. Options: `'channels'`,
+`'dim2plot'`, `'timeRange'`, `'nPeaks'`, `'nTroughs'`, `'displayTopoplot'` (false =
+numbers only), `'figTitle'`.
+
+`'channels'` chooses the electrodes whose average TRF is drawn and searched for peaks
+(labels or indices; default: all). With average reference the mean over all electrodes
+is zero at every latency, so the peaks would mean nothing: pass a few electrodes (e.g.
+the best-predicted ones). The function warns when this happens.
 
 ### cndCheck
 
